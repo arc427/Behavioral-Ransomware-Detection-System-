@@ -5,7 +5,7 @@ python-evtx>=0.8.0
 
 # Machine Learning & AI
 torch>=2.0.0
-scikit-learn>=1.2.0
+scikit-learn==1.9.0
 shap>=0.42.0
 joblib>=1.2.0
 

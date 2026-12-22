@@ -1,4 +1,5 @@
 from flask import Blueprint, jsonify, current_app
+from backend.auth import require_operator_session
 from backend.models import db
 from backend.models.incidents import Incident
 from backend.models.feature_vectors import FeatureVector
@@ -9,19 +10,18 @@ from sqlalchemy.exc import OperationalError
 xai_bp = Blueprint("xai", __name__)
 
 
-@xai_bp.get("/api/explanations/<alert_id>")
-def explanation(alert_id: str):
+def _compute_or_load_explanation(alert_id: str) -> tuple[dict, int]:
     # 1. Check if explanations are already saved in explainability_logs table
     try:
         saved_logs = ExplainabilityLog.query.filter_by(alert_id=alert_id).all()
         if saved_logs:
             attributions = [{"feature_name": log.feature_name, "importance_value": log.importance_value} for log in saved_logs]
-            return jsonify({
+            return {
                 "alert_id": alert_id,
                 "available": True,
                 "model_derived": True,
                 "attributions": attributions
-            })
+            }, 200
     except OperationalError:
         saved_logs = []
 
@@ -30,12 +30,12 @@ def explanation(alert_id: str):
         # Search by Incident ID or Incident timestamp
         incident = Incident.query.filter((Incident.id == alert_id) | (Incident.timestamp == alert_id)).first()
         if not incident:
-            return jsonify({"alert_id": alert_id, "available": False, "message": "Incident alert not found."}), 404
+            return {"alert_id": alert_id, "available": False, "message": "Incident alert not found."}, 404
             
         # Find feature vector matching the incident's timestamp
         vector = FeatureVector.query.filter_by(window_start=incident.timestamp).first()
         if not vector:
-            return jsonify({"alert_id": alert_id, "available": False, "message": "Telemetry feature vector not found."}), 404
+            return {"alert_id": alert_id, "available": False, "message": "Telemetry feature vector not found."}, 404
             
         # 3. Compute explanations dynamically using Neural LSTM explainer or Linear baseline
         lstm_infer = current_app.config.get("LSTM_INFER")
@@ -61,14 +61,14 @@ def explanation(alert_id: str):
         db.session.bulk_save_objects(db_logs)
         db.session.commit()
         
-        return jsonify({
+        return {
             "alert_id": alert_id,
             "available": True,
             "explanation_source": explanation_source,
             "model_derived": True,
             "attributions": attributions
-        })
-    except Exception as e:
+        }, 200
+    except Exception:
         db.session.rollback()
         current_app.logger.exception("XAI explanation computation failed for alert_id=%s", alert_id)
         # Fallback if SQLite/model is not initialized: return mock explanations to keep frontend active
@@ -78,7 +78,7 @@ def explanation(alert_id: str):
             {"feature_name": "suspicious_path_count", "importance_value": 0.15},
             {"feature_name": "registry_activity_count", "importance_value": 0.05}
         ]
-        return jsonify({
+        return {
             "alert_id": alert_id,
             "available": True,
             "attributions": mock_attributions,
@@ -87,7 +87,14 @@ def explanation(alert_id: str):
             "provenance": "heuristic_fallback_not_model_derived",
             "warning": "NOT MODEL-DERIVED: Static heuristic fallback used because dynamic XAI computation failed.",
             "error": "Explanation computation failed. Contact your SOC administrator."
-        })
+        }, 200
+
+
+@xai_bp.get("/api/explanations/<alert_id>")
+@require_operator_session
+def explanation(alert_id: str):
+    payload, status_code = _compute_or_load_explanation(alert_id)
+    return jsonify(payload), status_code
 
 
 FAMILY_SHAP_FALLBACKS = {
@@ -143,6 +150,7 @@ DEFAULT_SHAP_FALLBACK = [
 
 
 @xai_bp.get("/api/explanations/<alert_id>/pdf")
+@require_operator_session
 def explanation_pdf(alert_id: str):
     """Generate and return a downloadable PDF report for a SHAP XAI analysis."""
     import io
@@ -181,11 +189,7 @@ def explanation_pdf(alert_id: str):
     attributions = []
     is_model_derived = False
     try:
-        exp_response = explanation(alert_id)
-        if isinstance(exp_response, tuple):
-            data = exp_response[0].get_json()
-        else:
-            data = exp_response.get_json()
+        data, _ = _compute_or_load_explanation(alert_id)
         attributions = data.get("attributions", [])
         is_model_derived = bool(data.get("model_derived", False))
     except Exception:

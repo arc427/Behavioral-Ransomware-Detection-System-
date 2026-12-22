@@ -3,17 +3,20 @@
 from __future__ import annotations
 
 import os
+import secrets
 import sys
+from datetime import timedelta
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from flask import Flask, jsonify, send_from_directory
-from flask_cors import CORS
+from flask import Flask, jsonify, redirect, send_from_directory
 
 from backend import config
+from backend.auth import LoginThrottle, get_current_operator, seed_demo_operator_if_enabled
+from backend.routes.auth_routes import auth_bp
 from backend.routes.containment_routes import containment_bp
 from backend.routes.incident_routes import incident_bp
 from backend.routes.telemetry_routes import telemetry_bp
@@ -23,11 +26,25 @@ from backend.models import db
 
 
 def create_app(overrides: dict | None = None) -> Flask:
+    from flask_cors import CORS
+
     _project_root = Path(__file__).resolve().parents[1]
     _frontend_dir = _project_root / "frontend"
 
     app = Flask(__name__, static_folder=str(_frontend_dir), static_url_path="/static")
+    timeout_seconds = config.SESSION_TIMEOUT_SECONDS
     app.config.from_mapping(
+        SECRET_KEY=(
+            os.environ.get("BRDS_SESSION_SECRET")
+            or os.environ.get("BRDS_ALERT_HMAC_KEY")
+            or secrets.token_hex(32)
+        ),
+        SESSION_COOKIE_HTTPONLY=True,
+        SESSION_COOKIE_SAMESITE="Lax",
+        SESSION_COOKIE_SECURE=(os.environ.get("BRDS_COOKIE_SECURE", "0") == "1"),
+        SESSION_TIMEOUT_SECONDS=timeout_seconds,
+        MAX_LOGIN_ATTEMPTS=config.MAX_LOGIN_ATTEMPTS,
+        LOCKOUT_SECONDS=config.LOCKOUT_SECONDS,
         ALERTS_PATH=config.ALERTS_PATH,
         TELEMETRY_PATH=config.TELEMETRY_PATH,
         MODEL_PATH=config.MODEL_PATH,
@@ -42,15 +59,25 @@ def create_app(overrides: dict | None = None) -> Flask:
     if overrides:
         app.config.update(overrides)
 
+    app.config["PERMANENT_SESSION_LIFETIME"] = timedelta(
+        seconds=int(app.config.get("SESSION_TIMEOUT_SECONDS", 1800))
+    )
+    app.config["LOGIN_THROTTLE"] = LoginThrottle(
+        max_attempts=int(app.config.get("MAX_LOGIN_ATTEMPTS", 5)),
+        lockout_seconds=int(app.config.get("LOCKOUT_SECONDS", 900)),
+    )
+
     if app.config.get("TESTING") and (not overrides or "SQLALCHEMY_DATABASE_URI" not in overrides):
         app.config["SQLALCHEMY_DATABASE_URI"] = "sqlite:///:memory:"
 
-    # Initialize database — all tables including PipelineDecision audit table
+    # Initialize database — all tables including PipelineDecision, OperatorUser, and AuthAuditLog
     db.init_app(app)
     with app.app_context():
-        # Import so SQLAlchemy registers the new model before create_all
+        # Import so SQLAlchemy registers models before create_all
         from backend.models import pipeline_decisions  # noqa: F401
+        from backend.models import users  # noqa: F401
         db.create_all()
+        seed_demo_operator_if_enabled()
 
     # ── Two-stage inference pipeline (Isolation Forest -> LSTM) ─────────────
     lstm_path = app.config.get("LSTM_MODEL_PATH")
@@ -69,40 +96,41 @@ def create_app(overrides: dict | None = None) -> Flask:
     app.config["LSTM_INFER"] = None
     app.config["INFERENCE_PIPELINE"] = None
 
-    try:
-        from ml_engine.lstm.infer import LSTMInfer
-        from ml_engine.two_stage_pipeline import TwoStageInferencePipeline
+    if app.config.get("LOAD_ML_PIPELINE", True):
+        try:
+            from ml_engine.lstm.infer import LSTMInfer
+            from ml_engine.two_stage_pipeline import TwoStageInferencePipeline
 
-        lstm_infer = None
-        if Path(lstm_path).exists():
-            lstm_infer = LSTMInfer(lstm_path)
-            app.config["LSTM_INFER"] = lstm_infer
-            pipeline_status["lstm_loaded"] = True
-            print(f"LSTM model loaded from {lstm_path}")
-        else:
-            print(f"Warning: LSTM model not found at {lstm_path}")
+            lstm_infer = None
+            if Path(lstm_path).exists():
+                lstm_infer = LSTMInfer(lstm_path)
+                app.config["LSTM_INFER"] = lstm_infer
+                pipeline_status["lstm_loaded"] = True
+                print(f"LSTM model loaded from {lstm_path}")
+            else:
+                print(f"Warning: LSTM model not found at {lstm_path}")
 
-        if Path(baseline_path).exists():
-            if_threshold = app.config.get("IF_SCREENING_THRESHOLD")
-            pipeline = TwoStageInferencePipeline(
-                baseline_path,
-                lstm_infer=lstm_infer,
-                lstm_model_path=lstm_path,
-                if_screening_threshold=if_threshold,
-            )
-            app.config["INFERENCE_PIPELINE"] = pipeline
-            pipeline_status["isolation_forest_loaded"] = True
-            pipeline_status["if_screening_threshold"] = pipeline.if_screening_threshold
-            pipeline_status["schema_aligned"] = pipeline.models_meta.get("schema_aligned")
-            pipeline_status["feature_count"] = pipeline.models_meta.get("feature_count")
-            print(f"Two-stage inference pipeline loaded from {baseline_path} (screening threshold: {pipeline.if_screening_threshold})")
-        else:
-            print(f"Warning: Isolation Forest artifact not found at {baseline_path}")
+            if Path(baseline_path).exists():
+                if_threshold = app.config.get("IF_SCREENING_THRESHOLD")
+                pipeline = TwoStageInferencePipeline(
+                    baseline_path,
+                    lstm_infer=lstm_infer,
+                    lstm_model_path=lstm_path,
+                    if_screening_threshold=if_threshold,
+                )
+                app.config["INFERENCE_PIPELINE"] = pipeline
+                pipeline_status["isolation_forest_loaded"] = True
+                pipeline_status["if_screening_threshold"] = pipeline.if_screening_threshold
+                pipeline_status["schema_aligned"] = pipeline.models_meta.get("schema_aligned")
+                pipeline_status["feature_count"] = pipeline.models_meta.get("feature_count")
+                print(f"Two-stage inference pipeline loaded from {baseline_path} (screening threshold: {pipeline.if_screening_threshold})")
+            else:
+                print(f"Warning: Isolation Forest artifact not found at {baseline_path}")
 
-    except Exception as exc:
-        pipeline_status["load_error"] = "Pipeline initialization error (see server logs)"
-        app.config["INFERENCE_PIPELINE"] = None
-        app.logger.error("Failed to load inference pipeline: %s", exc, exc_info=True)
+        except Exception as exc:
+            pipeline_status["load_error"] = "Pipeline initialization error (see server logs)"
+            app.config["INFERENCE_PIPELINE"] = None
+            app.logger.error("Failed to load inference pipeline: %s", exc, exc_info=True)
 
     app.config["PIPELINE_STATUS"] = pipeline_status
 
@@ -126,7 +154,8 @@ def create_app(overrides: dict | None = None) -> Flask:
             "http://127.0.0.1:3000",
         ]
 
-    CORS(app, resources={r"/api/*": {"origins": allowed_origins}})
+    CORS(app, resources={r"/api/*": {"origins": allowed_origins}}, supports_credentials=True)
+    app.register_blueprint(auth_bp)
     app.register_blueprint(containment_bp)
     app.register_blueprint(telemetry_bp)
     app.register_blueprint(incident_bp)
@@ -171,12 +200,25 @@ def create_app(overrides: dict | None = None) -> Flask:
 
     @app.get("/")
     def serve_dashboard():
-        """Serve the SOC dashboard at the root URL."""
+        """Serve the SOC dashboard at the root URL (requires active operator session)."""
+        if get_current_operator() is None:
+            return redirect("/login")
         return send_from_directory(str(_frontend_dir), "index.html")
+
+    @app.get("/login")
+    def serve_login():
+        """Serve the SOC Operator login page."""
+        if get_current_operator() is not None:
+            return redirect("/")
+        return send_from_directory(str(_frontend_dir), "login.html")
 
     @app.get("/<path:filename>")
     def serve_frontend_files(filename):
-        """Serve CSS, JS, and other frontend assets."""
+        """Serve CSS, JS, and other frontend assets; protect dashboard HTML."""
+        normalized = filename.strip("/")
+        if normalized in ("index.html", ""):
+            if get_current_operator() is None:
+                return redirect("/login")
         return send_from_directory(str(_frontend_dir), filename)
 
     return app

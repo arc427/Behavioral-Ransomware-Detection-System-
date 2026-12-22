@@ -77,6 +77,8 @@ def app_client():
         db.session.commit()
         
     with app.test_client() as client:
+        from tests.conftest import login_test_operator
+        login_test_operator(client)
         yield client
         
     # Cleanup session and close database connections

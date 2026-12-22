@@ -38,6 +38,18 @@
             <div class="status-indicator">
                 <span style="font-family: monospace;">Host: BRDS-WIN11-SEC</span>
             </div>
+            <div class="operator-pill" title="Authenticated SOC Operator">
+                <i data-lucide="user-check" style="width: 14px; height: 14px;"></i>
+                <span id="operator-username-text">authenticating...</span>
+            </div>
+            <button id="open-audit-btn" class="header-btn" title="View Operator Authentication & Containment Audit Trail">
+                <i data-lucide="scroll-text" style="width: 14px; height: 14px;"></i>
+                <span>Audit Log</span>
+            </button>
+            <button id="logout-btn" class="header-btn danger-outline" title="Sign out of SOC Console">
+                <i data-lucide="log-out" style="width: 14px; height: 14px;"></i>
+                <span>Sign Out</span>
+            </button>
         </div>
     </header>
 
@@ -154,6 +166,23 @@
         </div>
     </div>
 
+    <!-- Security Audit Log Modal -->
+    <div id="audit-modal" class="modal-overlay">
+        <div class="modal-container">
+            <div class="modal-header">
+                <h3 class="modal-title">
+                    <i data-lucide="scroll-text"></i> Operator Authentication &amp; Action Audit Trail
+                </h3>
+                <button id="audit-modal-close-btn" class="modal-close">&times;</button>
+            </div>
+            <div class="modal-body">
+                <div id="auth-audit-list" class="audit-list-container">
+                    <!-- Audit rows dynamically inserted here -->
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- Toast notifications container -->
     <div id="toast-container" class="toast-container"></div>
 
@@ -166,6 +195,7 @@
     </style>
 
     <!-- JS Scripts -->
+    <script src="js/auth_session.js"></script>
     <script src="js/xai_modal.js"></script>
     <script src="js/risk_timeline.js"></script>
     <script src="js/telemetry_stream.js"></script>

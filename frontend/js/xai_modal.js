@@ -151,7 +151,11 @@ document.addEventListener("DOMContentLoaded", () => {
         
         // Try fetching explanation from backend
         try {
-            const response = await fetch(`${API_BASE}/api/explanations/${encodeURIComponent(incident.id)}`);
+            const response = await fetch(`${API_BASE}/api/explanations/${encodeURIComponent(incident.id)}`, { credentials: 'same-origin' });
+            if (response.status === 401) {
+                if (window.handleUnauthorized) window.handleUnauthorized(true);
+                return;
+            }
             if (response.ok) {
                 const data = await response.json();
                 if (data.available && data.attributions && data.attributions.length > 0) {

@@ -10,10 +10,10 @@ daemon already did.
 
 from __future__ import annotations
 
-from flask import Blueprint, current_app, jsonify, request
+from flask import Blueprint, current_app, g, jsonify, request
 from sqlalchemy.exc import OperationalError
 
-from backend.auth import require_api_key
+from backend.auth import record_auth_audit, require_api_key_or_operator_session
 from backend.models import db
 from backend.models.incidents import Incident
 
@@ -23,7 +23,7 @@ ALLOWED_STATUSES = frozenset({"CONTAINED", "DRY_RUN_CONTAINED", "ACTIVE", "DISMI
 
 
 @containment_bp.post("/api/containment/status")
-@require_api_key
+@require_api_key_or_operator_session
 def update_containment_status():
     """Persist a containment result from the daemon into the Incident table.
 
@@ -55,7 +55,15 @@ def update_containment_status():
                 "detail": f"No incident for window_start={window_start} computer={computer}",
             }), 404
 
+        actor = getattr(g, "actor_username", "unknown")
+        auth_method = getattr(g, "auth_method", "unknown")
         incident.status = new_status
+        record_auth_audit(
+            username=actor,
+            event_type="CONTAINMENT_STATUS_UPDATE",
+            details=f"incident=INC-{incident.id} computer={computer} window_start={window_start} status={new_status} via={auth_method}",
+            commit=False,
+        )
         db.session.commit()
     except OperationalError:
         db.session.rollback()
@@ -71,4 +79,5 @@ def update_containment_status():
         "computer": computer,
         "window_start": window_start,
         "new_status": new_status,
+        "actor": actor,
     })

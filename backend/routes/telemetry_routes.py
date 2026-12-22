@@ -10,7 +10,7 @@ import pandas as pd
 from flask import Blueprint, current_app, jsonify, request
 from sqlalchemy.exc import OperationalError
 
-from backend.auth import require_api_key
+from backend.auth import require_api_key, require_operator_session
 from backend.models.feature_vectors import FeatureVector
 
 telemetry_bp = Blueprint("telemetry", __name__)
@@ -32,6 +32,7 @@ def _safe_like(value: str) -> str:
 
 
 @telemetry_bp.get("/api/telemetry")
+@require_operator_session
 def telemetry():
     use_offline = (os.environ.get("BRDS_USE_OFFLINE_BENCHMARK") == "1")
 

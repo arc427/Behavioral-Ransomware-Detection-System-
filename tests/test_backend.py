@@ -16,9 +16,16 @@ def test_read_only_dashboard_endpoints(tmp_path):
     # Enable offline benchmark mode so the API reads from CSV/JSON files instead of empty SQL DB
     os.environ["BRDS_USE_OFFLINE_BENCHMARK"] = "1"
     try:
+        from tests.conftest import login_test_operator
+
         app = create_app({"TESTING": True, "ALERTS_PATH": alerts, "TELEMETRY_PATH": telemetry, "MODEL_PATH": tmp_path / "missing.joblib", "REPORT_PATH": tmp_path / "missing.json"})
         client = app.test_client()
         assert client.get("/api/health").get_json()["containment_enabled"] is False
+        # Unauthenticated dashboard API reads must fail closed with 401
+        assert client.get("/api/alerts?technique=T1486").status_code == 401
+        assert client.get("/api/telemetry?host=host-a").status_code == 401
+
+        login_test_operator(client)
         assert client.get("/api/alerts?technique=T1486").get_json()["total"] == 1
         assert client.get("/api/telemetry?host=host-a").get_json()["items"][0]["event_count"] == 4
     finally:

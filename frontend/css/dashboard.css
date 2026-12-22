@@ -654,3 +654,297 @@ input:checked + .slider:before {
     }
 }
 
+/* Header Operator Controls */
+.header-btn {
+    background: rgba(13, 245, 175, 0.08);
+    border: 1px solid rgba(13, 245, 175, 0.25);
+    color: var(--text-white);
+    padding: 0.35rem 0.65rem;
+    border-radius: 5px;
+    font-size: 0.78rem;
+    font-family: var(--font-sans);
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    cursor: pointer;
+    transition: var(--transition);
+}
+
+.header-btn:hover {
+    background: rgba(13, 245, 175, 0.16);
+    border-color: var(--accent-mint);
+}
+
+.header-btn.danger-outline {
+    background: rgba(255, 42, 95, 0.08);
+    border-color: rgba(255, 42, 95, 0.28);
+}
+
+.header-btn.danger-outline:hover {
+    background: rgba(255, 42, 95, 0.2);
+    border-color: var(--accent-crimson);
+}
+
+.operator-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.3rem 0.65rem;
+    border-radius: 5px;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid var(--border-color);
+    font-size: 0.8rem;
+    color: var(--accent-mint);
+    font-family: monospace;
+}
+
+/* Login Page */
+.login-body {
+    height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: auto;
+    padding: 1.5rem;
+}
+
+.login-wrapper {
+    width: 100%;
+    max-width: 440px;
+}
+
+.login-card {
+    background: rgba(8, 14, 13, 0.9);
+    border: 1px solid rgba(13, 245, 175, 0.22);
+    border-radius: 12px;
+    padding: 2rem;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.7), 0 0 35px rgba(13, 245, 175, 0.06);
+    backdrop-filter: blur(14px);
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+}
+
+.login-header {
+    display: flex;
+    align-items: center;
+    gap: 0.9rem;
+}
+
+.login-logo {
+    width: 48px;
+    height: 48px;
+    border-radius: 10px;
+    background: rgba(13, 245, 175, 0.08);
+    border: 1px solid rgba(13, 245, 175, 0.25);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.login-header h1 {
+    font-size: 1.45rem;
+    font-weight: 700;
+    background: linear-gradient(135deg, var(--text-white) 40%, var(--accent-mint) 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+}
+
+.login-subtitle {
+    font-size: 0.8rem;
+    color: var(--text-muted);
+    margin-top: 0.15rem;
+}
+
+.login-alert {
+    padding: 0.75rem 0.9rem;
+    border-radius: 6px;
+    font-size: 0.83rem;
+    line-height: 1.4;
+}
+
+.login-alert.error {
+    background: rgba(255, 42, 95, 0.12);
+    border: 1px solid rgba(255, 42, 95, 0.4);
+    color: #ff8fa9;
+}
+
+.login-alert.warning {
+    background: rgba(252, 163, 17, 0.12);
+    border: 1px solid rgba(252, 163, 17, 0.4);
+    color: #ffd085;
+}
+
+.login-alert.info {
+    background: rgba(13, 245, 175, 0.1);
+    border: 1px solid rgba(13, 245, 175, 0.35);
+    color: var(--accent-mint);
+}
+
+.login-demo-banner {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    padding: 0.65rem 0.85rem;
+    border-radius: 6px;
+    background: rgba(13, 245, 175, 0.07);
+    border: 1px dashed rgba(13, 245, 175, 0.3);
+    color: var(--accent-mint);
+    font-size: 0.78rem;
+}
+
+.login-form {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+}
+
+.form-group {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+}
+
+.form-group label {
+    font-size: 0.8rem;
+    font-weight: 500;
+    color: var(--text-muted);
+}
+
+.input-with-icon {
+    position: relative;
+    display: flex;
+    align-items: center;
+}
+
+.input-with-icon > svg {
+    position: absolute;
+    left: 0.8rem;
+    width: 16px;
+    height: 16px;
+    color: var(--text-muted);
+    pointer-events: none;
+}
+
+.input-with-icon input {
+    width: 100%;
+    padding: 0.7rem 2.4rem 0.7rem 2.4rem;
+    background: rgba(0, 0, 0, 0.38);
+    border: 1px solid rgba(13, 245, 175, 0.18);
+    border-radius: 6px;
+    color: var(--text-white);
+    font-family: var(--font-sans);
+    font-size: 0.9rem;
+    outline: none;
+    transition: var(--transition);
+}
+
+.input-with-icon input:focus {
+    border-color: var(--accent-mint);
+    box-shadow: 0 0 0 2px rgba(13, 245, 175, 0.15);
+}
+
+.icon-toggle-btn {
+    position: absolute;
+    right: 0.6rem;
+    background: transparent;
+    border: none;
+    color: var(--text-muted);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    padding: 0.25rem;
+}
+
+.icon-toggle-btn svg {
+    width: 16px;
+    height: 16px;
+}
+
+.login-submit-btn {
+    width: 100%;
+    padding: 0.75rem 1rem;
+    font-size: 0.92rem;
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    cursor: pointer;
+    margin-top: 0.25rem;
+}
+
+.login-submit-btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+/* Security Audit Modal Rows */
+.audit-list-container {
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+    max-height: 420px;
+    overflow-y: auto;
+}
+
+.audit-row {
+    background: rgba(0, 0, 0, 0.28);
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    border-left: 3px solid var(--accent-mint);
+    border-radius: 6px;
+    padding: 0.65rem 0.85rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+}
+
+.audit-row-top {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    font-size: 0.78rem;
+}
+
+.audit-badge {
+    padding: 0.12rem 0.45rem;
+    border-radius: 4px;
+    font-weight: 600;
+    font-family: monospace;
+    font-size: 0.7rem;
+}
+
+.audit-badge.ok {
+    background: rgba(13, 245, 175, 0.12);
+    color: var(--accent-mint);
+}
+
+.audit-badge.warning {
+    background: rgba(252, 163, 17, 0.15);
+    color: var(--accent-amber);
+}
+
+.audit-badge.danger {
+    background: rgba(255, 42, 95, 0.15);
+    color: var(--accent-crimson);
+}
+
+.audit-user {
+    font-family: monospace;
+    color: var(--text-white);
+    font-weight: 600;
+}
+
+.audit-time {
+    margin-left: auto;
+    font-family: monospace;
+    color: var(--text-muted);
+    font-size: 0.72rem;
+}
+
+.audit-details {
+    font-size: 0.75rem;
+    color: var(--text-muted);
+}
+

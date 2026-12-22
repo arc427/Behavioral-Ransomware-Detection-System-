@@ -91,19 +91,26 @@ document.addEventListener("DOMContentLoaded", () => {
                 }, 5000);
             }
 
-            // Sync manual containment action with backend database
-            const apiKey = window.BRDS_API_KEY || 'dev-hmac-key';
+            // Sync manual containment action with backend database via authenticated session + CSRF token
+            const headers = { 'Content-Type': 'application/json' };
+            if (window.BRDS_SESSION && window.BRDS_SESSION.csrfToken) {
+                headers['X-CSRF-Token'] = window.BRDS_SESSION.csrfToken;
+            } else if (window.BRDS_API_KEY) {
+                headers['X-BRDS-API-Key'] = window.BRDS_API_KEY;
+            }
             fetch(`${API_BASE}/api/containment/status`, {
                 method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'X-BRDS-API-Key': apiKey
-                },
+                credentials: 'same-origin',
+                headers,
                 body: JSON.stringify({
                     window_start: inc.timestamp || inc.window_start || inc.id,
                     computer: inc.computer,
                     status: 'CONTAINED'
                 })
+            }).then(resp => {
+                if (resp.status === 401 && window.handleUnauthorized) {
+                    window.handleUnauthorized(true);
+                }
             }).catch(e => console.warn('Could not notify backend of manual containment:', e));
         }
     }
@@ -134,7 +141,11 @@ document.addEventListener("DOMContentLoaded", () => {
 
     async function fetchAlerts() {
         try {
-            const response = await fetch(`${API_BASE}/api/alerts`);
+            const response = await fetch(`${API_BASE}/api/alerts`, { credentials: 'same-origin' });
+            if (response.status === 401) {
+                if (window.handleUnauthorized) window.handleUnauthorized(true);
+                return;
+            }
             const data = await response.json();
             
             if (data.items !== undefined) {

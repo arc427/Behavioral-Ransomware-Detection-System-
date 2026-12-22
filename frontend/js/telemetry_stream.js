@@ -82,7 +82,11 @@ document.addEventListener("DOMContentLoaded", () => {
     // Fetch telemetry from backend
     async function updateTelemetryStream() {
         try {
-            const response = await fetch(`${API_BASE}/api/telemetry?limit=15`);
+            const response = await fetch(`${API_BASE}/api/telemetry?limit=15`, { credentials: 'same-origin' });
+            if (response.status === 401) {
+                if (window.handleUnauthorized) window.handleUnauthorized(true);
+                return;
+            }
             const data = await response.json();
             
             if (data.items !== undefined) {

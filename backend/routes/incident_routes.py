@@ -9,6 +9,7 @@ from pathlib import Path
 from flask import Blueprint, current_app, jsonify, request
 from sqlalchemy.exc import OperationalError
 
+from backend.auth import require_operator_session
 from backend.models.incidents import Incident
 from containment.alert_integrity import verify_and_load
 from .telemetry_routes import _page_args, _safe_like
@@ -31,6 +32,7 @@ def _alerts() -> list[dict]:
 
 @incident_bp.get("/api/alerts")
 @incident_bp.get("/api/incidents")
+@require_operator_session
 def alerts():
     use_offline = (os.environ.get("BRDS_USE_OFFLINE_BENCHMARK") == "1")
 
@@ -87,6 +89,7 @@ def alerts():
 
 
 @incident_bp.get("/api/pipeline_decisions")
+@require_operator_session
 def pipeline_decisions():
     """Return the per-window two-stage inference audit log.
 

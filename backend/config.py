@@ -37,3 +37,17 @@ IF_SCREENING_THRESHOLD = _get_float_env(
     _get_float_env("IF_SCREENING_THRESHOLD", DEFAULT_IF_SCREENING_THRESHOLD)
 )
 
+# ── SOC Operator Session & Brute-Force Protection Defaults ────────────────────
+def _get_int_env(key: str, fallback: int) -> int:
+    val = os.environ.get(key)
+    if val is not None and val.strip():
+        try:
+            return int(val.strip())
+        except ValueError:
+            pass
+    return fallback
+
+SESSION_TIMEOUT_SECONDS = max(60, _get_int_env("BRDS_SESSION_TIMEOUT_SECONDS", 1800))
+MAX_LOGIN_ATTEMPTS = max(1, _get_int_env("BRDS_MAX_LOGIN_ATTEMPTS", 5))
+LOCKOUT_SECONDS = max(10, _get_int_env("BRDS_LOCKOUT_SECONDS", 900))
+

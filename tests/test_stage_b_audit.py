@@ -249,8 +249,10 @@ def test_b6_health_containment_mode_from_env(app_with_pipeline):
 
 def test_b7_pipeline_decisions_endpoint_returns_audit_rows(app_with_pipeline):
     """/api/pipeline_decisions must return persisted audit rows with pagination."""
+    from tests.conftest import login_test_operator
     app, lstm = app_with_pipeline
     with app.test_client() as client:
+        login_test_operator(client)
         _post_window(client, window_start="2026-01-01T00:04:01Z")
         _post_window(client, window_start="2026-01-01T00:04:02Z")
         res = client.get("/api/pipeline_decisions")
@@ -268,8 +270,10 @@ def test_b7_pipeline_decisions_endpoint_returns_audit_rows(app_with_pipeline):
 
 def test_b8_pipeline_decisions_filter_would_alert(app_with_pipeline):
     """/api/pipeline_decisions?would_alert=1 returns only alerting windows."""
+    from tests.conftest import login_test_operator
     app, lstm = app_with_pipeline
     with app.test_client() as client:
+        login_test_operator(client)
         _post_window(client, window_start="2026-01-01T00:05:01Z")
         res = client.get("/api/pipeline_decisions?would_alert=1")
 
