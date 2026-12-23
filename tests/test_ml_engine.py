@@ -41,14 +41,13 @@ def test_detection_lead_time_uses_encryption_annotation():
     assert lead == {"attack-a": 60.0}
 
 
-def test_risk_engine_is_dry_run(tmp_path=None):
+def test_risk_engine_is_dry_run(tmp_path):
     rows = []
     for label, prefix, offset in ((0, "benign", 0), (1, "attack", 10)):
         for source_index in range(3):
             rows.append({"source": f"{prefix}-{source_index}", "label": label, "computer": "host", "process_key": "p", "window_start": "2026-01-01", "event_count": offset + source_index})
     artifacts, _ = train(pd.DataFrame(rows))
-    path = Path("data/processed/test_baseline_models.joblib")
-    path.parent.mkdir(parents=True, exist_ok=True)
+    path = tmp_path / "test_baseline_models.joblib"
     joblib.dump(artifacts, path)
     result = RiskEngine(path).score(pd.DataFrame(rows[:1]))
     assert result.loc[0, "mode"] == "dry_run"
