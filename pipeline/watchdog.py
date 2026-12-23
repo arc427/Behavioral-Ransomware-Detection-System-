@@ -134,12 +134,13 @@ def fetch_live_system_process_windows() -> list[dict]:
             handles = int(proc.get("Handles") or 0)
             mem_bytes = int(proc.get("WorkingSet64") or 0)
             
-            # Derive realistic feature counts from actual process metrics
-            # High handle count = more event activity; low = idle background process
-            event_count = max(1, min(handles // 50, 20))
-            file_activity = max(0, min(handles // 200, 5))
-            registry_activity = max(0, min(handles // 300, 3))
-            
+            # Derive steady-state feature counts from actual process metrics.
+            # Get-Process snapshots already-running processes rather than Sysmon
+            # ProcessCreate (Event ID 1) or Registry (Event ID 12) bursts.
+            event_count = max(1, min(handles // 100, 10))
+            file_activity = 1 if handles >= 200 else 0
+            registry_activity = 0
+
             features = {
                 "event_count": event_count,
                 "unique_images": 1,
@@ -150,14 +151,14 @@ def fetch_live_system_process_windows() -> list[dict]:
                 "file_activity_count": file_activity,
                 "registry_activity_count": registry_activity,
                 "network_activity_count": 0,
-                "event_1_count": 1,
+                "event_1_count": 0,
                 "event_3_count": 0,
                 "event_7_count": 0,
                 "event_11_count": file_activity,
                 "event_12_count": registry_activity,
                 "event_13_count": 0,
                 "event_23_count": 0,
-                "event_26_count": 0
+                "event_26_count": 0,
             }
             
             record = {

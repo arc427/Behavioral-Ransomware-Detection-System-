@@ -129,6 +129,7 @@ def score_live():
         def _load_history() -> list[dict]:
             records = (
                 FeatureVector.query.filter(FeatureVector.computer == computer)
+                .filter(FeatureVector.process_key == process_key)
                 .filter(FeatureVector.window_start <= window_start)
                 .order_by(FeatureVector.window_start.desc())
                 .limit(30)

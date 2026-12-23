@@ -52,6 +52,50 @@ def test_telemetry_watchdog():
     assert silenced_status["sensor_healthy"] is False
     assert silenced_status["status"] == "SENSOR_SILENCED"
 
+
+def test_watchdog_fallback_steady_state_processes_do_not_alert(monkeypatch):
+    """Steady-state polled processes must not fabricate Event ID 1/12 spikes or false alerts."""
+    import subprocess
+    from pathlib import Path
+    from types import SimpleNamespace
+
+    from ml_engine.lstm.infer import LSTMInfer
+    from ml_engine.two_stage_pipeline import TwoStageInferencePipeline
+    from pipeline.watchdog import fetch_live_system_process_windows
+
+    sample_procs = [
+        {"Id": 100, "ProcessName": "AggregatorHost", "Handles": 150, "WorkingSet64": 10_000_000},
+        {"Id": 200, "ProcessName": "explorer", "Handles": 350, "WorkingSet64": 50_000_000},
+        {"Id": 300, "ProcessName": "chrome", "Handles": 1800, "WorkingSet64": 250_000_000},
+    ]
+    monkeypatch.setattr(
+        subprocess,
+        "run",
+        lambda *args, **kwargs: SimpleNamespace(returncode=0, stdout=json.dumps(sample_procs)),
+    )
+
+    windows = fetch_live_system_process_windows()
+    assert len(windows) == 3
+    for w in windows:
+        feats = w["features"]
+        assert feats["event_1_count"] == 0
+        assert feats["registry_activity_count"] == 0
+        assert feats["event_12_count"] == 0
+        assert feats["suspicious_path_count"] == 0
+
+    baseline_path = Path("data/models/baseline_models.joblib")
+    lstm_path = Path("data/models/lstm_model.pth")
+    if baseline_path.exists() and lstm_path.exists():
+        pipeline = TwoStageInferencePipeline(
+            baseline_path,
+            lstm_infer=LSTMInfer(lstm_path),
+            lstm_model_path=lstm_path,
+        )
+        for w in windows:
+            res = pipeline.evaluate_window(w)
+            assert res.would_alert is False
+            assert res.final_risk_score < 0.85
+
 def test_cors_origin_restrictions(tmp_path):
     alerts = tmp_path / "alerts.json"
     telemetry = tmp_path / "windows.csv"

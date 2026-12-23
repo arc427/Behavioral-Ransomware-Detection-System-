@@ -516,3 +516,60 @@ def test_legacy_predict_gate_mode_preserves_comparison(tmp_path):
     res_anom = pipeline.evaluate_window(_attack_window())
     assert res_anom.isolation_forest_anomalous is True
     assert res_anom.lstm_invoked is True
+
+
+def test_score_live_isolates_history_by_process_key(tmp_path, monkeypatch):
+    """Per-process sequence loading must not mix windows from unrelated processes on the same host."""
+    from backend.app import create_app
+
+    model_path = _train_tiny_baseline(tmp_path)
+    lstm = RecordingLSTM(feature_names=_lstm_names(), return_score=0.91)
+    pipeline = TwoStageInferencePipeline(
+        model_path, lstm_infer=lstm, if_screening_threshold=-999.0
+    )
+
+    monkeypatch.setenv("BRDS_API_KEY", "test-key")
+    alerts_path = tmp_path / "alerts.json"
+    alerts_path.write_text("[]", encoding="utf-8")
+    telemetry_path = tmp_path / "windows.csv"
+    pd.DataFrame([]).to_csv(telemetry_path, index=False)
+
+    app = create_app({
+        "TESTING": True,
+        "LOAD_ML_PIPELINE": False,
+        "ALERTS_PATH": alerts_path,
+        "TELEMETRY_PATH": telemetry_path,
+        "MODEL_PATH": model_path,
+        "REPORT_PATH": tmp_path / "missing.json",
+    })
+    app.config["INFERENCE_PIPELINE"] = pipeline
+    client = app.test_client()
+    headers = {"X-BRDS-API-Key": "test-key"}
+
+    for idx in range(3):
+        res = client.post(
+            "/api/score/live",
+            headers=headers,
+            json={
+                "computer": "host-a",
+                "process_key": "benign.exe:100",
+                "window_start": f"2026-01-01T00:00:{idx:02d}Z",
+                "features": {"event_count": 1, "file_activity_count": 0, "registry_activity_count": 0},
+            },
+        )
+        assert res.status_code == 200
+
+    res_target = client.post(
+        "/api/score/live",
+        headers=headers,
+        json={
+            "computer": "host-a",
+            "process_key": "target.exe:200",
+            "window_start": "2026-01-01T00:00:05Z",
+            "features": {"event_count": 5, "file_activity_count": 2, "registry_activity_count": 1},
+        },
+    )
+    assert res_target.status_code == 200
+    assert lstm.last_sequence is not None
+    assert len(lstm.last_sequence) == 1
+    assert set(lstm.last_sequence["process_key"]) == {"target.exe:200"}
