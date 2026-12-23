@@ -573,3 +573,44 @@ def test_score_live_isolates_history_by_process_key(tmp_path, monkeypatch):
     assert lstm.last_sequence is not None
     assert len(lstm.last_sequence) == 1
     assert set(lstm.last_sequence["process_key"]) == {"target.exe:200"}
+
+
+def test_gradual_lockbit_trace_ramps_through_intermediate_and_alert_tiers():
+    """Gradual simulator trace must start at 0.0, hit intermediate/warning risk, then exceed 0.85."""
+    from pathlib import Path
+
+    from ml_engine.lstm.infer import LSTMInfer
+    from scripts.simulate_unseen_lockbit import generate_gradual_lockbit_trace
+
+    baseline_path = Path("data/models/baseline_models.joblib")
+    lstm_path = Path("data/models/lstm_model.pth")
+    if not (baseline_path.exists() and lstm_path.exists()):
+        pytest.skip("Trained model artifacts not present")
+
+    pipeline = TwoStageInferencePipeline(
+        baseline_path,
+        lstm_infer=LSTMInfer(lstm_path),
+        lstm_model_path=lstm_path,
+    )
+    trace = generate_gradual_lockbit_trace()
+    assert len(trace) == 25
+
+    by_proc: dict[str, list[dict]] = {}
+    scores: list[float] = []
+    for idx, item in enumerate(trace):
+        pk = item["process_key"]
+        hist = by_proc.setdefault(pk, [])
+        window = {
+            "computer": item["computer"],
+            "process_key": pk,
+            "window_start": f"2026-01-01T00:00:{idx:02d}Z",
+            "features": item["features"],
+        }
+        res = pipeline.evaluate_window(window, history_loader=lambda h=list(hist): h)
+        hist.append(window)
+        scores.append(res.final_risk_score)
+
+    assert all(s == 0.0 for s in scores[:6])
+    assert any(0.20 < s < 0.60 for s in scores)
+    assert any(0.60 <= s < 0.85 for s in scores)
+    assert all(s >= 0.85 for s in scores[-10:])

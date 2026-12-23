@@ -683,3 +683,84 @@ def test_rollback_host_state_zero_adapters_and_dryrun_success(tmp_path):
     assert res2.returncode == 0, f"Valid dry-run state must exit 0, got {res2.returncode}"
     assert "DRY-RUN" in res2.stdout
 
+
+def test_daemon_startup_and_idle_polls_do_not_consume_arm_token(tmp_path, monkeypatch):
+    """Non-consuming readiness checks and idle poll_alerts calls must not burn .arm_token."""
+    monkeypatch.setenv("BRDS_LAB_ENVIRONMENT_APPROVED", "1")
+    monkeypatch.setenv("BRDS_LIVE_CONTAINMENT", "1")
+
+    arm = tmp_path / ".arm_token"
+    _make_arm_token(arm)
+
+    alerts_path = tmp_path / "alerts.json"
+    from containment.alert_integrity import sign_alerts
+
+    low_alert = {
+        "computer": "host-a",
+        "process_key": "benign.exe:100",
+        "window_start": "2026-01-01T00:00:00Z",
+        "timestamp": "2026-01-01T00:00:00Z",
+        "risk_score": 0.10,
+        "technique_id": "benign",
+    }
+    alerts_path.write_text(sign_alerts([low_alert]), encoding="utf-8")
+    audit_log = tmp_path / "audit.jsonl"
+    processed: set[str] = set()
+
+    from containment import trigger_daemon
+
+    # Non-consuming startup readiness check keeps token intact
+    assert trigger_daemon._is_live_containment_allowed(arm, consume=False) is True
+    assert arm.exists()
+
+    # Idle/below-threshold poll does not consume the token
+    ps_calls: list[list[str]] = []
+    with patch.object(
+        trigger_daemon,
+        "run_powershell",
+        side_effect=lambda s, a, timeout=30: (ps_calls.append(list(a)), (0, "ok"))[1],
+    ):
+        with patch.object(trigger_daemon, "_notify_backend"):
+            trigger_daemon.poll_alerts(alerts_path, arm, audit_log, processed)
+    assert ps_calls == []
+    assert arm.exists()
+
+    # First high-risk alert executes -Armed and consumes the single-use token
+    high_alert = {
+        "computer": "host-a",
+        "process_key": "wannacry.exe:1234",
+        "window_start": "2026-01-01T00:00:10Z",
+        "timestamp": "2026-01-01T00:00:10Z",
+        "risk_score": 0.96,
+        "technique_id": "T1486",
+    }
+    alerts_path.write_text(sign_alerts([low_alert, high_alert]), encoding="utf-8")
+    with patch.object(
+        trigger_daemon,
+        "run_powershell",
+        side_effect=lambda s, a, timeout=30: (ps_calls.append(list(a)), (0, "ok"))[1],
+    ):
+        with patch.object(trigger_daemon, "_notify_backend"):
+            trigger_daemon.poll_alerts(alerts_path, arm, audit_log, processed)
+    assert len(ps_calls) == 2
+    assert all("-Armed" in call for call in ps_calls)
+    assert not arm.exists()
+
+    # Subsequent high-risk alert in next poll falls back to DRY-RUN (single-use preserved)
+    second_high = dict(
+        high_alert,
+        window_start="2026-01-01T00:00:20Z",
+        timestamp="2026-01-01T00:00:20Z",
+    )
+    alerts_path.write_text(sign_alerts([low_alert, high_alert, second_high]), encoding="utf-8")
+    ps_calls.clear()
+    with patch.object(
+        trigger_daemon,
+        "run_powershell",
+        side_effect=lambda s, a, timeout=30: (ps_calls.append(list(a)), (0, "ok"))[1],
+    ):
+        with patch.object(trigger_daemon, "_notify_backend"):
+            trigger_daemon.poll_alerts(alerts_path, arm, audit_log, processed)
+    assert len(ps_calls) == 2
+    assert all("-DryRunOverride" in call for call in ps_calls)
+

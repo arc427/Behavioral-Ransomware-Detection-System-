@@ -45,7 +45,7 @@ ROLLBACK_HOST_SCRIPT = Path(__file__).parent / "RollbackHost.ps1"
 ALERT_THRESHOLD = 0.85
 
 
-def _is_live_containment_allowed(arm_token_path: Path) -> bool:
+def _is_live_containment_allowed(arm_token_path: Path, *, consume: bool = True) -> bool:
     """Return True only when ALL containment conditions are satisfied:
     1. BRDS_LAB_ENVIRONMENT_APPROVED=1 in the environment (Lab safety).
     2. BRDS_LIVE_CONTAINMENT=1 in the environment.
@@ -56,7 +56,7 @@ def _is_live_containment_allowed(arm_token_path: Path) -> bool:
     if os.environ.get("BRDS_LIVE_CONTAINMENT", "0") != "1":
         return False
     from containment.alert_integrity import verify_arm_token
-    return verify_arm_token(arm_token_path)
+    return verify_arm_token(arm_token_path, consume=consume)
 
 
 class PowerShellResult(str):
@@ -156,9 +156,9 @@ def poll_alerts(
         logger.error("Alert file verification failed: %s", exc)
         return
 
-    live = _is_live_containment_allowed(arm_token_path)
-    ps_mode_args = ["-Armed"] if live else ["-DryRunOverride"]
-    mode_label = "LIVE" if live else "DRY-RUN"
+    # Check and consume the single-use arm token only when an actionable alert arrives,
+    # so idle polling cycles do not burn the token before an attack occurs.
+    live: bool | None = None
 
     for alert in alerts:
         alert_id = alert.get("window_start") or alert.get("timestamp")
@@ -175,6 +175,11 @@ def poll_alerts(
         if risk_score < ALERT_THRESHOLD:
             processed_alerts.add(alert_id)
             continue
+
+        if live is None:
+            live = _is_live_containment_allowed(arm_token_path, consume=True)
+        ps_mode_args = ["-Armed"] if live else ["-DryRunOverride"]
+        mode_label = "LIVE" if live else "DRY-RUN"
 
         computer = alert.get("computer", "unknown")
         logger.warning(
@@ -262,8 +267,8 @@ def main() -> None:
         logger.error("BRDS_API_KEY environment variable is missing. The daemon cannot communicate with the API.")
         sys.exit(1)
 
-    # ── Startup banner ────────────────────────────────────────────────────────
-    live = _is_live_containment_allowed(args.arm_token_path)
+    # ── Startup banner (non-consuming readiness check) ─────────────────────────
+    live = _is_live_containment_allowed(args.arm_token_path, consume=False)
     if live:
         logger.warning(
             "*** LAB ARMED MODE *** BRDS_LAB_ENVIRONMENT_APPROVED=1 + BRDS_LIVE_CONTAINMENT=1 + valid arm token. "
